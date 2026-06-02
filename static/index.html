@@ -1,0 +1,1113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Graph RAG</title>
+<style>
+  /* ── Reset & base ─────────────────────────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0f1117;
+    --surface:   #1a1d27;
+    --surface2:  #22263a;
+    --border:    #2e3350;
+    --accent:    #6c8aff;
+    --accent2:   #a78bfa;
+    --text:      #e2e8f0;
+    --text-dim:  #8892b0;
+    --green:     #4ade80;
+    --red:       #f87171;
+    --yellow:    #facc15;
+    --radius:    10px;
+    --font:      'Segoe UI', system-ui, sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    height: 100vh;
+    display: flex;
+    overflow: hidden;
+  }
+
+  /* ── Sidebar ─────────────────────────────────────────────────────── */
+  #sidebar {
+    width: 260px;
+    min-width: 260px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .sidebar-header {
+    padding: 18px 16px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sidebar-header h1 {
+    font-size: 1.1rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 10px;
+  }
+
+  #btn-new-chat {
+    width: 100%;
+    padding: 8px 12px;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius);
+    font-size: .85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity .15s;
+  }
+  #btn-new-chat:hover { opacity: .85; }
+
+  #search-chats {
+    margin: 10px 16px 0;
+    padding: 7px 10px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-size: .82rem;
+    width: calc(100% - 32px);
+    outline: none;
+  }
+  #search-chats::placeholder { color: var(--text-dim); }
+
+  #chat-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 0;
+  }
+
+  .chat-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    cursor: pointer;
+    border-radius: 6px;
+    margin: 1px 6px;
+    transition: background .12s;
+    font-size: .83rem;
+  }
+  .chat-item:hover { background: var(--surface2); }
+  .chat-item.active { background: var(--surface2); border-left: 3px solid var(--accent); }
+
+  .chat-item-title {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chat-item-actions { display: none; gap: 4px; }
+  .chat-item:hover .chat-item-actions { display: flex; }
+
+  .icon-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 2px 4px;
+    border-radius: 4px;
+    font-size: .78rem;
+    color: var(--text-dim);
+    transition: color .12s;
+  }
+  .icon-btn:hover { color: var(--text); }
+
+  .date-divider {
+    font-size: .7rem;
+    color: var(--text-dim);
+    padding: 10px 16px 4px;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+  }
+
+  /* ── Docs panel (bottom of sidebar) ──────────────────────────────── */
+  #docs-panel {
+    border-top: 1px solid var(--border);
+    padding: 10px 16px 14px;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+
+  .docs-title {
+    font-size: .75rem;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .doc-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 0;
+    font-size: .78rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .doc-pill:last-child { border-bottom: none; }
+
+  .doc-pill-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .badge {
+    font-size: .65rem;
+    padding: 2px 6px;
+    border-radius: 20px;
+    font-weight: 600;
+  }
+  .badge-green { background: rgba(74,222,128,.15); color: var(--green); }
+  .badge-blue  { background: rgba(108,138,255,.15); color: var(--accent); }
+
+  /* ── Main area ───────────────────────────────────────────────────── */
+  #main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  #topbar {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--surface);
+  }
+
+  #chat-title-display {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .topbar-actions { display: flex; gap: 8px; }
+
+  .tab-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 5px 12px;
+    border-radius: 6px;
+    font-size: .8rem;
+    cursor: pointer;
+    transition: all .12s;
+  }
+  .tab-btn.active, .tab-btn:hover {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  /* ── Chat area ───────────────────────────────────────────────────── */
+  #content-area {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .panel {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    padding: 20px;
+    display: none;
+  }
+  .panel.active { display: block; }
+
+  /* messages */
+  #messages-panel { padding: 20px 20px 8px; }
+
+  .message {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+    animation: fadeIn .2s ease;
+  }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; } }
+
+  .avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: .75rem;
+    font-weight: 700;
+  }
+  .avatar.user    { background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+  .avatar.assistant { background: var(--surface2); color: var(--accent); border: 1px solid var(--border); }
+
+  .bubble {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px 12px 12px 4px;
+    padding: 12px 16px;
+    max-width: 780px;
+    line-height: 1.6;
+    font-size: .875rem;
+  }
+  .message.user .bubble {
+    background: var(--surface2);
+    border-radius: 12px 12px 4px 12px;
+  }
+
+  .sources {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    font-size: .75rem;
+    color: var(--text-dim);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .source-tag {
+    background: rgba(108,138,255,.12);
+    color: var(--accent);
+    border: 1px solid rgba(108,138,255,.25);
+    padding: 2px 8px;
+    border-radius: 20px;
+    font-size: .7rem;
+  }
+
+  .entities-row {
+    margin-top: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .entity-tag {
+    font-size: .68rem;
+    padding: 2px 8px;
+    border-radius: 20px;
+    background: rgba(167,139,250,.12);
+    color: var(--accent2);
+    border: 1px solid rgba(167,139,250,.25);
+  }
+
+  .thinking {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    color: var(--text-dim);
+    font-size: .82rem;
+    padding: 10px 0;
+  }
+  .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    animation: bounce .8s infinite;
+  }
+  .dot:nth-child(2) { animation-delay: .15s; }
+  .dot:nth-child(3) { animation-delay: .3s; }
+
+  @keyframes bounce {
+    0%, 80%, 100% { transform: translateY(0); }
+    40%           { transform: translateY(-6px); }
+  }
+
+  /* empty state */
+  .empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text-dim);
+  }
+  .empty-icon { font-size: 3rem; margin-bottom: 12px; }
+  .empty-state h2 { font-size: 1.2rem; margin-bottom: 8px; color: var(--text); }
+  .empty-state p  { font-size: .85rem; max-width: 360px; margin: 0 auto; }
+
+  /* ── Input area ──────────────────────────────────────────────────── */
+  #input-area {
+    padding: 12px 20px 16px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+  }
+
+  #input-wrap {
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    transition: border-color .15s;
+  }
+  #input-wrap:focus-within { border-color: var(--accent); }
+
+  #msg-input {
+    flex: 1;
+    background: none;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-size: .875rem;
+    resize: none;
+    max-height: 140px;
+    line-height: 1.5;
+    font-family: var(--font);
+  }
+  #msg-input::placeholder { color: var(--text-dim); }
+
+  #send-btn {
+    background: var(--accent);
+    border: none;
+    color: #fff;
+    border-radius: 7px;
+    width: 34px;
+    height: 34px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: .9rem;
+    flex-shrink: 0;
+    transition: opacity .15s;
+  }
+  #send-btn:disabled { opacity: .4; cursor: not-allowed; }
+  #send-btn:hover:not(:disabled) { opacity: .85; }
+
+  /* ── Upload panel ─────────────────────────────────────────────────── */
+  #drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 40px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+    margin-bottom: 20px;
+  }
+  #drop-zone.dragover {
+    border-color: var(--accent);
+    background: rgba(108,138,255,.05);
+  }
+  #drop-zone .dz-icon { font-size: 2.5rem; margin-bottom: 10px; }
+  #drop-zone h3 { font-size: 1rem; margin-bottom: 6px; }
+  #drop-zone p  { font-size: .8rem; color: var(--text-dim); }
+
+  #file-input { display: none; }
+
+  #upload-list { display: flex; flex-direction: column; gap: 10px; }
+
+  .upload-item {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: .82rem;
+  }
+
+  .upload-item .uname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .upload-status {
+    font-size: .72rem;
+    padding: 2px 8px;
+    border-radius: 20px;
+    font-weight: 600;
+  }
+  .status-queued   { background: rgba(250,204,21,.12); color: var(--yellow); }
+  .status-indexing { background: rgba(108,138,255,.12); color: var(--accent); }
+  .status-done     { background: rgba(74,222,128,.12); color: var(--green); }
+  .status-error    { background: rgba(248,113,113,.12); color: var(--red); }
+
+  /* progress bar */
+  .upload-progress { height: 3px; background: var(--border); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+  .upload-progress-bar { height: 100%; background: var(--accent); width: 0; transition: width .3s; }
+
+  /* ── Graph panel ──────────────────────────────────────────────────── */
+  #graph-panel { padding: 16px; }
+
+  #graph-stats {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+
+  .stat-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 18px;
+    flex: 1;
+    min-width: 120px;
+    text-align: center;
+  }
+  .stat-card .val { font-size: 1.6rem; font-weight: 700; color: var(--accent); }
+  .stat-card .lbl { font-size: .72rem; color: var(--text-dim); margin-top: 2px; }
+
+  #graph-canvas {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    width: 100%;
+    height: 420px;
+  }
+
+  /* ── Toast ───────────────────────────────────────────────────────── */
+  #toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 18px;
+    font-size: .82rem;
+    transform: translateY(80px);
+    opacity: 0;
+    transition: all .25s;
+    z-index: 999;
+    max-width: 320px;
+  }
+  #toast.show { transform: translateY(0); opacity: 1; }
+  #toast.error { border-color: var(--red); color: var(--red); }
+  #toast.success { border-color: var(--green); color: var(--green); }
+
+  /* ── Scrollbar ───────────────────────────────────────────────────── */
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<!-- ═══ SIDEBAR ═══════════════════════════════════════════════════════════ -->
+<aside id="sidebar">
+  <div class="sidebar-header">
+    <h1>⬡ Graph RAG</h1>
+    <button id="btn-new-chat">+ New Chat</button>
+  </div>
+  <input id="search-chats" type="text" placeholder="Search chats…" />
+  <div id="chat-list"></div>
+  <div id="docs-panel">
+    <div class="docs-title">
+      <span>Indexed Documents</span>
+      <span id="doc-count" class="badge badge-blue">0</span>
+    </div>
+    <div id="doc-list"></div>
+  </div>
+</aside>
+
+<!-- ═══ MAIN ═══════════════════════════════════════════════════════════════ -->
+<section id="main">
+  <div id="topbar">
+    <span id="chat-title-display">Graph RAG</span>
+    <div class="topbar-actions">
+      <button class="tab-btn active" data-tab="chat">💬 Chat</button>
+      <button class="tab-btn" data-tab="upload">📁 Upload</button>
+      <button class="tab-btn" data-tab="graph">🕸 Graph</button>
+    </div>
+  </div>
+
+  <div id="content-area">
+
+    <!-- Chat panel -->
+    <div id="chat-panel" class="panel active">
+      <div id="messages-panel">
+        <div class="empty-state" id="empty-chat">
+          <div class="empty-icon">💬</div>
+          <h2>Start a conversation</h2>
+          <p>Upload documents and ask anything. The graph RAG engine will find the answer.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Upload panel -->
+    <div id="upload-panel" class="panel">
+      <div id="drop-zone">
+        <div class="dz-icon">📂</div>
+        <h3>Drop files here or click to browse</h3>
+        <p>Supports .md · .csv · .pdf · .txt — max 50 MB each</p>
+        <input id="file-input" type="file" multiple accept=".md,.csv,.pdf,.txt" />
+      </div>
+      <div id="upload-list"></div>
+    </div>
+
+    <!-- Graph panel -->
+    <div id="graph-panel" class="panel">
+      <div id="graph-stats">
+        <div class="stat-card"><div class="val" id="stat-nodes">0</div><div class="lbl">Nodes</div></div>
+        <div class="stat-card"><div class="val" id="stat-edges">0</div><div class="lbl">Edges</div></div>
+        <div class="stat-card"><div class="val" id="stat-docs">0</div><div class="lbl">Documents</div></div>
+        <div class="stat-card"><div class="val" id="stat-chunks">0</div><div class="lbl">Chunks</div></div>
+        <div class="stat-card"><div class="val" id="stat-entities">0</div><div class="lbl">Entities</div></div>
+      </div>
+      <canvas id="graph-canvas"></canvas>
+    </div>
+
+  </div>
+
+  <div id="input-area">
+    <div id="input-wrap">
+      <textarea id="msg-input" rows="1" placeholder="Ask anything about your documents…"></textarea>
+      <button id="send-btn" disabled>➤</button>
+    </div>
+  </div>
+</section>
+
+<div id="toast"></div>
+
+<script>
+/* ════════════════════════════════════════════════════════════════════════
+   Graph RAG UI — vanilla JS
+════════════════════════════════════════════════════════════════════════ */
+
+const API = '';   // same origin
+
+/* ── State ────────────────────────────────────────────────────────────── */
+let currentSessionId = null;
+let sessions = [];
+let docs = [];
+let isThinking = false;
+
+/* ── Init ─────────────────────────────────────────────────────────────── */
+(async () => {
+  await refreshDocs();
+  await refreshSessions();
+  if (sessions.length === 0) {
+    await newChat();
+  } else {
+    await loadSession(sessions[0].id);
+  }
+  setInterval(refreshDocs, 5000);  // poll for doc indexing status
+})();
+
+/* ── Tab switching ────────────────────────────────────────────────────── */
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    const tab = btn.dataset.tab;
+    document.getElementById(tab + '-panel').classList.add('active');
+    if (tab === 'graph') loadGraphViz();
+  });
+});
+
+/* ── New chat ─────────────────────────────────────────────────────────── */
+document.getElementById('btn-new-chat').addEventListener('click', newChat);
+
+async function newChat() {
+  const res = await apiFetch('/api/sessions', 'POST', { title: 'New Chat' });
+  currentSessionId = res.id;
+  await refreshSessions();
+  renderMessages([]);
+  document.getElementById('chat-title-display').textContent = 'New Chat';
+  switchToChat();
+}
+
+/* ── Session list ─────────────────────────────────────────────────────── */
+async function refreshSessions() {
+  sessions = await apiFetch('/api/sessions');
+  renderSessionList();
+}
+
+function renderSessionList(filter = '') {
+  const list = document.getElementById('chat-list');
+  list.innerHTML = '';
+
+  const filtered = sessions.filter(s =>
+    s.title.toLowerCase().includes(filter.toLowerCase())
+  );
+
+  const groups = groupByDate(filtered);
+
+  for (const [label, items] of Object.entries(groups)) {
+    if (!items.length) continue;
+    const div = document.createElement('div');
+    div.className = 'date-divider';
+    div.textContent = label;
+    list.appendChild(div);
+
+    items.forEach(s => {
+      const item = document.createElement('div');
+      item.className = 'chat-item' + (s.id === currentSessionId ? ' active' : '');
+      item.innerHTML = `
+        <span class="chat-item-title">${esc(s.title)}</span>
+        <div class="chat-item-actions">
+          <button class="icon-btn" data-id="${s.id}" data-action="rename" title="Rename">✏️</button>
+          <button class="icon-btn" data-id="${s.id}" data-action="delete" title="Delete">🗑️</button>
+        </div>`;
+      item.addEventListener('click', (e) => {
+        if (e.target.closest('.chat-item-actions')) return;
+        loadSession(s.id);
+      });
+      list.appendChild(item);
+    });
+  }
+
+  // Action buttons
+  list.querySelectorAll('.icon-btn').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.id;
+      if (btn.dataset.action === 'delete') {
+        if (!confirm('Delete this chat?')) return;
+        await apiFetch(`/api/sessions/${id}`, 'DELETE');
+        if (currentSessionId === id) {
+          currentSessionId = null;
+          renderMessages([]);
+        }
+        await refreshSessions();
+      } else {
+        const title = prompt('New title:');
+        if (title) {
+          await apiFetch(`/api/sessions/${id}/rename`, 'PATCH', { title });
+          await refreshSessions();
+          if (currentSessionId === id)
+            document.getElementById('chat-title-display').textContent = title;
+        }
+      }
+    });
+  });
+}
+
+/* ── Load session ─────────────────────────────────────────────────────── */
+async function loadSession(id) {
+  currentSessionId = id;
+  const session = await apiFetch(`/api/sessions/${id}`);
+  renderMessages(session.messages);
+  document.getElementById('chat-title-display').textContent = session.title;
+  renderSessionList(document.getElementById('search-chats').value);
+  switchToChat();
+}
+
+/* ── Message rendering ────────────────────────────────────────────────── */
+function renderMessages(msgs) {
+  const panel = document.getElementById('messages-panel');
+  panel.innerHTML = '';
+
+  if (!msgs.length) {
+    panel.innerHTML = `
+      <div class="empty-state" id="empty-chat">
+        <div class="empty-icon">💬</div>
+        <h2>Start a conversation</h2>
+        <p>Upload documents and ask anything.</p>
+      </div>`;
+    return;
+  }
+
+  msgs.forEach(m => panel.appendChild(buildMessageEl(m)));
+  scrollToBottom();
+}
+
+function buildMessageEl(msg) {
+  const wrap = document.createElement('div');
+  wrap.className = `message ${msg.role}`;
+
+  const initials = msg.role === 'user' ? 'YOU' : 'AI';
+  const sources = msg.metadata?.sources || [];
+  const entities = msg.metadata?.graph_entities || [];
+
+  wrap.innerHTML = `
+    <div class="avatar ${msg.role}">${initials}</div>
+    <div>
+      <div class="bubble">${formatContent(msg.content)}
+        ${sources.length ? `<div class="sources">
+          <span>Sources:</span>
+          ${sources.slice(0,5).map(s => `<span class="source-tag">${esc(
+            typeof s === 'string' ? s.slice(0,12)+'…' : (s.filename||'chunk')
+          )}</span>`).join('')}
+        </div>` : ''}
+        ${entities.length ? `<div class="entities-row">
+          ${entities.slice(0,8).map(e => `<span class="entity-tag">${esc(e.name)} <span style="opacity:.6">${e.type}</span></span>`).join('')}
+        </div>` : ''}
+      </div>
+    </div>`;
+  return wrap;
+}
+
+function formatContent(text) {
+  // Very simple markdown-ish rendering
+  return esc(text)
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.*?)\*/g, '<em>$1</em>')
+    .replace(/`(.*?)`/g, '<code style="background:var(--surface2);padding:1px 5px;border-radius:4px;font-size:.82rem">$1</code>')
+    .replace(/\n/g, '<br>');
+}
+
+function appendThinking() {
+  const panel = document.getElementById('messages-panel');
+  const el = document.createElement('div');
+  el.className = 'message assistant';
+  el.id = 'thinking-indicator';
+  el.innerHTML = `
+    <div class="avatar assistant">AI</div>
+    <div><div class="bubble">
+      <div class="thinking">
+        <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+        <span style="margin-left:4px">Thinking…</span>
+      </div>
+    </div></div>`;
+  panel.appendChild(el);
+  scrollToBottom();
+}
+
+function removeThinking() {
+  document.getElementById('thinking-indicator')?.remove();
+}
+
+/* ── Send message ─────────────────────────────────────────────────────── */
+document.getElementById('send-btn').addEventListener('click', sendMessage);
+document.getElementById('msg-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+document.getElementById('msg-input').addEventListener('input', function () {
+  this.style.height = 'auto';
+  this.style.height = Math.min(this.scrollHeight, 140) + 'px';
+  document.getElementById('send-btn').disabled = !this.value.trim() || isThinking;
+});
+
+async function sendMessage() {
+  if (isThinking || !currentSessionId) return;
+  const input = document.getElementById('msg-input');
+  const text = input.value.trim();
+  if (!text) return;
+
+  input.value = '';
+  input.style.height = 'auto';
+  document.getElementById('send-btn').disabled = true;
+  isThinking = true;
+
+  // Remove empty state
+  document.getElementById('empty-chat')?.remove();
+
+  // Show user message immediately
+  const userMsg = { role: 'user', content: text, metadata: {} };
+  document.getElementById('messages-panel').appendChild(buildMessageEl(userMsg));
+  appendThinking();
+  scrollToBottom();
+
+  try {
+    const res = await apiFetch('/api/query', 'POST', {
+      session_id: currentSessionId,
+      message: text,
+    });
+
+    removeThinking();
+
+    const aiMsg = {
+      role: 'assistant',
+      content: res.answer,
+      metadata: {
+        sources: res.sources,
+        graph_entities: res.graph_entities,
+      },
+    };
+    document.getElementById('messages-panel').appendChild(buildMessageEl(aiMsg));
+    scrollToBottom();
+
+    // Refresh session title
+    await refreshSessions();
+
+  } catch (err) {
+    removeThinking();
+    const errMsg = { role: 'assistant', content: `⚠️ ${err.message}`, metadata: {} };
+    document.getElementById('messages-panel').appendChild(buildMessageEl(errMsg));
+    showToast(err.message, 'error');
+  }
+
+  isThinking = false;
+  document.getElementById('send-btn').disabled = !input.value.trim();
+}
+
+/* ── File upload ──────────────────────────────────────────────────────── */
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  uploadFiles(Array.from(e.dataTransfer.files));
+});
+fileInput.addEventListener('change', () => {
+  uploadFiles(Array.from(fileInput.files));
+  fileInput.value = '';
+});
+
+async function uploadFiles(files) {
+  for (const file of files) {
+    const allowed = ['.md', '.csv', '.pdf', '.txt'];
+    const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+    if (!allowed.includes(ext)) {
+      showToast(`Skipped ${file.name}: unsupported type`, 'error');
+      continue;
+    }
+    addUploadItem(file.name, 'queued');
+
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      await fetch(`${API}/api/documents/upload`, { method: 'POST', body: fd });
+      updateUploadStatus(file.name, 'indexing');
+      showToast(`${file.name} uploaded, indexing…`, 'success');
+    } catch (e) {
+      updateUploadStatus(file.name, 'error');
+      showToast(`Upload failed: ${file.name}`, 'error');
+    }
+  }
+}
+
+function addUploadItem(name, status) {
+  const list = document.getElementById('upload-list');
+  const el = document.createElement('div');
+  el.className = 'upload-item';
+  el.id = 'upload-' + name;
+  el.innerHTML = `
+    <span>📄</span>
+    <span class="uname">${esc(name)}</span>
+    <span class="upload-status status-${status}">${status}</span>`;
+  list.insertBefore(el, list.firstChild);
+}
+
+function updateUploadStatus(name, status) {
+  const el = document.getElementById('upload-' + name);
+  if (el) {
+    const badge = el.querySelector('.upload-status');
+    badge.className = `upload-status status-${status}`;
+    badge.textContent = status;
+  }
+}
+
+/* ── Documents panel ──────────────────────────────────────────────────── */
+async function refreshDocs() {
+  try {
+    docs = await apiFetch('/api/documents');
+  } catch { return; }
+  document.getElementById('doc-count').textContent = docs.length;
+  const list = document.getElementById('doc-list');
+  list.innerHTML = '';
+  docs.forEach(d => {
+    const el = document.createElement('div');
+    el.className = 'doc-pill';
+    el.innerHTML = `
+      <span>📄</span>
+      <span class="doc-pill-name" title="${esc(d.filename)}">${esc(d.filename)}</span>
+      <span class="badge badge-green">${d.chunk_count} chunks</span>`;
+    list.appendChild(el);
+  });
+}
+
+/* ── Search ───────────────────────────────────────────────────────────── */
+document.getElementById('search-chats').addEventListener('input', function () {
+  renderSessionList(this.value);
+});
+
+/* ── Graph visualisation ──────────────────────────────────────────────── */
+async function loadGraphViz() {
+  try {
+    const [stats, data] = await Promise.all([
+      apiFetch('/api/graph/stats'),
+      apiFetch('/api/graph/data'),
+    ]);
+
+    document.getElementById('stat-nodes').textContent = stats.total_nodes;
+    document.getElementById('stat-edges').textContent = stats.total_edges;
+    document.getElementById('stat-docs').textContent    = stats.nodes_by_type?.DOCUMENT || 0;
+    document.getElementById('stat-chunks').textContent  = stats.nodes_by_type?.CHUNK || 0;
+    document.getElementById('stat-entities').textContent = stats.nodes_by_type?.ENTITY || 0;
+
+    drawGraph(data);
+  } catch (e) {
+    console.warn('Graph load failed', e);
+  }
+}
+
+function drawGraph(data) {
+  const canvas = document.getElementById('graph-canvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.offsetWidth;
+  const H = canvas.offsetHeight;
+  canvas.width = W;
+  canvas.height = H;
+
+  const { nodes, edges } = data;
+  if (!nodes.length) {
+    ctx.fillStyle = '#8892b0';
+    ctx.font = '14px Segoe UI';
+    ctx.textAlign = 'center';
+    ctx.fillText('No graph data yet — upload documents first.', W / 2, H / 2);
+    return;
+  }
+
+  // Simple force-directed layout (50 iterations)
+  const pos = {};
+  nodes.forEach(n => {
+    pos[n.id] = { x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0 };
+  });
+
+  const edgeMap = {};
+  edges.forEach(e => {
+    (edgeMap[e.from] = edgeMap[e.from] || []).push(e.to);
+  });
+
+  for (let iter = 0; iter < 60; iter++) {
+    // Repulsion
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const a = pos[nodes[i].id], b = pos[nodes[j].id];
+        const dx = a.x - b.x, dy = a.y - b.y;
+        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        const force = 3000 / (dist * dist);
+        a.vx += force * dx / dist;  a.vy += force * dy / dist;
+        b.vx -= force * dx / dist;  b.vy -= force * dy / dist;
+      }
+    }
+    // Attraction
+    edges.forEach(e => {
+      const a = pos[e.from], b = pos[e.to];
+      if (!a || !b) return;
+      const dx = a.x - b.x, dy = a.y - b.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+      const force = dist / 80;
+      a.vx -= force * dx / dist; a.vy -= force * dy / dist;
+      b.vx += force * dx / dist; b.vy += force * dy / dist;
+    });
+    // Apply + dampen + clamp
+    nodes.forEach(n => {
+      const p = pos[n.id];
+      p.vx *= 0.85; p.vy *= 0.85;
+      p.x = Math.max(20, Math.min(W - 20, p.x + p.vx));
+      p.y = Math.max(20, Math.min(H - 20, p.y + p.vy));
+    });
+  }
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Draw edges
+  ctx.strokeStyle = 'rgba(46,51,80,0.8)';
+  ctx.lineWidth = 1;
+  edges.forEach(e => {
+    const a = pos[e.from], b = pos[e.to];
+    if (!a || !b) return;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  });
+
+  // Draw nodes
+  const typeColors = {
+    DOCUMENT: '#6c8aff',
+    CHUNK: '#4ade80',
+    ENTITY: '#a78bfa',
+  };
+
+  nodes.forEach(n => {
+    const p = pos[n.id];
+    const color = typeColors[n.type] || '#8892b0';
+    const r = n.type === 'DOCUMENT' ? 8 : n.type === 'ENTITY' ? 5 : 4;
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+
+    if (n.type !== 'CHUNK') {
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '9px Segoe UI';
+      ctx.textAlign = 'center';
+      ctx.fillText(n.label.slice(0, 18), p.x, p.y - r - 3);
+    }
+  });
+}
+
+/* ── Helpers ──────────────────────────────────────────────────────────── */
+function switchToChat() {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelector('[data-tab="chat"]').classList.add('active');
+  document.getElementById('chat-panel').classList.add('active');
+}
+
+function scrollToBottom() {
+  const panel = document.getElementById('chat-panel');
+  requestAnimationFrame(() => { panel.scrollTop = panel.scrollHeight; });
+}
+
+function groupByDate(items) {
+  const now = new Date();
+  const groups = { Today: [], Yesterday: [], 'This week': [], Older: [] };
+  items.forEach(s => {
+    const d = new Date(s.updated_at);
+    const diff = (now - d) / 86400000;
+    if (diff < 1) groups.Today.push(s);
+    else if (diff < 2) groups.Yesterday.push(s);
+    else if (diff < 7) groups['This week'].push(s);
+    else groups.Older.push(s);
+  });
+  return groups;
+}
+
+function esc(str) {
+  return String(str)
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;');
+}
+
+let toastTimer;
+function showToast(msg, type = '') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'show ' + type;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = ''; }, 3500);
+}
+
+async function apiFetch(url, method = 'GET', body = null) {
+  const opts = {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+  };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(API + url, opts);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || res.statusText);
+  }
+  return res.json();
+}
+</script>
+</body>
+</html>
